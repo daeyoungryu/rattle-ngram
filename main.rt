@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+#![dialect(Rust)]
+use std::io::{self,Read,Write};
+
+mod bags {
+    #![dialect(Rattle)]
+
+    #[total]
+    pub fn common(a: u32, b: u32) -> u32
+        ensures { a ≤ b → result ≡ a }
+        ensures { b < a → result ≡ b }
+    {
+        if a < b { a } else { b }
+    }
+}
+
+fn invalid() -> ! { std::process::exit(2) }
+
+fn grams(s: &[char]) -> Vec<[char;3]> {
+    let mut seq = Vec::with_capacity(s.len()+2);
+    let (mut a,mut b) = ('$','$');
+    for ch in s.iter().copied().chain(['$','$']) {
+        seq.push([a,b,ch]);
+        a = b;
+        b = ch;
+    }
+    seq.sort_unstable();
+    seq
+}
+
+fn score(a: &[char], b: &[char]) -> f64 {
+    let x = grams(a);
+    let y = grams(b);
+    let (mut i,mut j,mut hits) = (0usize,0usize,0usize);
+    while i < x.len() && j < y.len() {
+        if x[i] < y[j] { i += 1; continue; }
+        if x[i] > y[j] { j += 1; continue; }
+        let key = x[i];
+        let (p,q) = (i,j);
+        while i < x.len() && x[i] == key { i += 1; }
+        while j < y.len() && y[j] == key { j += 1; }
+        hits += bags::common((i-p) as u32, (j-q) as u32) as usize;
+    }
+    hits as f64 / (x.len() + y.len() - hits) as f64
+}
+
+fn read_text(data: &[u8], pos: &mut usize) -> Vec<char> {
+    if *pos+2 > data.len() { invalid(); }
+    let n = u16::from_le_bytes([data[*pos],data[*pos+1]]) as usize;
+    *pos += 2;
+    if n > 512 || *pos+n > data.len() { invalid(); }
+    let s = std::str::from_utf8(&data[*pos..*pos+n]).unwrap_or_else(|_| invalid());
+    *pos += n;
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() > 128 { invalid(); }
+    chars
+}
+
+fn main() {
+    let mut data = Vec::new();
+    io::stdin().take(8388609).read_to_end(&mut data).unwrap();
+    if data.is_empty() || data.len() > 8388608 { invalid(); }
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos < data.len() {
+        if out.len() >= 800000 { invalid(); }
+        let a = read_text(&data, &mut pos);
+        let b = read_text(&data, &mut pos);
+        let s = score(&a,&b);
+        out.extend_from_slice(&s.to_le_bytes());
+    }
+    io::stdout().write_all(&out).unwrap();
+}
